@@ -29,9 +29,18 @@ export interface TranslationStrings {
   // Background cutout & presets
   cutoutSectionTitle: string;
   autoAiRemove: string;
+  autoRemoveOnSelectLabel: string;
   aiProcessing: string;
+  aiRunningOverlay: string;
   aiModelNote: string;
   aiErrorFallback: string;
+
+  idSectionTitle: string;
+  idToggleLabel: string;
+  idInputLabel: string;
+  idFormatHint: string;
+  idFontSizeLabel: string;
+  idStripLabel: string;
   manualToolsLabel: string;
   toolMove: string;
   toolWandErase: string;
@@ -101,9 +110,18 @@ const bn: TranslationStrings = {
 
   cutoutSectionTitle: '১. ব্যাকগ্রাউন্ড রিমুভ ও রিফাইন',
   autoAiRemove: 'অটো ব্যাকগ্রাউন্ড রিমুভ (AI)',
+  autoRemoveOnSelectLabel: 'ছবি সিলেক্ট করলেই অটো ব্যাকগ্রাউন্ড পরিবর্তন',
   aiProcessing: 'AI ব্যাকগ্রাউন্ড আলাদা করছে...',
+  aiRunningOverlay: 'ছবির ব্যাকগ্রাউন্ড অটো পরিবর্তন হচ্ছে...',
   aiModelNote: 'প্রথমবার AI মডেল ডাউনলোড হতে কয়েক সেকেন্ড লাগতে পারে, এরপর অফলাইনে কাজ করবে।',
   aiErrorFallback: 'AI মডেল লোড হয়নি — নিচের ম্যাজিক ওয়ান্ড বা ব্রাশ ব্যবহার করুন।',
+
+  idSectionTitle: 'আইডি নাম্বার (ছবির নিচে)',
+  idToggleLabel: 'ছবির নিচে আইডি নাম্বার দেখান',
+  idInputLabel: 'আইডি নাম্বার লিখুন (Format: 014-056-112)',
+  idFormatHint: '৯টি সংখ্যা লিখলেই স্বয়ংক্রিয়ভাবে 014-056-112 ফরম্যাট হবে।',
+  idFontSizeLabel: 'আইডি লেখার সাইজ',
+  idStripLabel: 'লেখার পেছনে হাল্কা সাদা পিল রাখুন',
   manualToolsLabel: 'ম্যানুয়াল টুলস',
   toolMove: 'দেখুন / প্যান',
   toolWandErase: 'ম্যাজিক ওয়ান্ড (মুছুন)',
@@ -171,9 +189,18 @@ const en: TranslationStrings = {
 
   cutoutSectionTitle: '1. Remove & Refine Background',
   autoAiRemove: 'Auto Remove Background (AI)',
+  autoRemoveOnSelectLabel: 'Auto-change background on image select',
   aiProcessing: 'Separating subject with AI...',
+  aiRunningOverlay: 'Auto-changing background...',
   aiModelNote: 'First run downloads the local WASM model (~40 MB), then caches it in your browser.',
   aiErrorFallback: 'AI model failed to load — use Magic Wand or Brush tools below.',
+
+  idSectionTitle: 'Bottom ID Number Stamp',
+  idToggleLabel: 'Show ID number at bottom of photo',
+  idInputLabel: 'Enter ID Number (Format: 014-056-112)',
+  idFormatHint: 'Type 9 digits to auto-format as 014-056-112.',
+  idFontSizeLabel: 'ID Text Size',
+  idStripLabel: 'Light backdrop pill behind ID text',
   manualToolsLabel: 'Manual Refinement',
   toolMove: 'Pan / Inspect',
   toolWandErase: 'Magic Wand (Erase)',

@@ -175,6 +175,69 @@ export function magicWandFloodFill(
 }
 
 /**
+ * Fallback automatic background remover when AI segmentation is offline/unavailable.
+ * Checks if at least two image corners share a similar backdrop color and flood-fills
+ * contiguous matching regions from those corners.
+ */
+export function autoRemoveCornerBackdrop(
+  imageData: ImageData,
+  mask: Uint8ClampedArray,
+  width: number,
+  height: number,
+  tolerance = 15
+): number {
+  if (width < 12 || height < 12) return 0;
+
+  const pad = Math.min(6, Math.floor(Math.min(width, height) * 0.05));
+  const corners = [
+    { x: pad, y: pad },
+    { x: width - 1 - pad, y: pad },
+    { x: pad, y: height - 1 - pad },
+    { x: width - 1 - pad, y: height - 1 - pad },
+  ];
+
+  const getRgb = (x: number, y: number) => {
+    const off = (y * width + x) * 4;
+    return [imageData.data[off], imageData.data[off + 1], imageData.data[off + 2]] as const;
+  };
+
+  const cRgb = corners.map((c) => getRgb(c.x, c.y));
+  const matchingCorners = new Set<number>();
+
+  for (let i = 0; i < cRgb.length; i++) {
+    for (let j = i + 1; j < cRgb.length; j++) {
+      const dist = Math.hypot(
+        cRgb[i][0] - cRgb[j][0],
+        cRgb[i][1] - cRgb[j][1],
+        cRgb[i][2] - cRgb[j][2]
+      );
+      if (dist <= 55) {
+        matchingCorners.add(i);
+        matchingCorners.add(j);
+      }
+    }
+  }
+
+  if (matchingCorners.size < 2) return 0;
+
+  let totalChanged = 0;
+  for (const idx of matchingCorners) {
+    const c = corners[idx];
+    totalChanged += magicWandFloodFill(
+      imageData,
+      mask,
+      width,
+      height,
+      c.x,
+      c.y,
+      tolerance,
+      'erase'
+    );
+  }
+  return totalChanged;
+}
+
+/**
  * Applies a fast 2-pass separable box blur to feather mask edges smoothly.
  */
 export function featherMask(

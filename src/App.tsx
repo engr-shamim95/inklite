@@ -15,6 +15,7 @@ import {
   Languages,
   ImagePlus,
   Loader2,
+  Hash,
 } from 'lucide-react';
 import type {
   InkMetrics,
@@ -28,7 +29,9 @@ import {
   computeInkMetrics,
   lightnessToGrayHex,
 } from './utils/inkMath';
+import { formatIdNumber, isCompleteIdNumber } from './utils/idFormat';
 import {
+  autoRemoveCornerBackdrop,
   cloneMask,
   createFullMask,
   magicWandFloodFill,
@@ -51,6 +54,13 @@ const DEFAULT_OPTIONS: InkSaverOptions = {
   blackLift: 0,
   gamma: 1,
   ecoGrayscale: false,
+  idStamp: {
+    enabled: true,
+    value: '',
+    fontSizePercent: 4.2,
+    textColor: '#374151',
+    showBackdropStrip: true,
+  },
 };
 
 export function App() {
@@ -71,6 +81,7 @@ export function App() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiProgress, setAiProgress] = useState(0);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [autoRemoveOnSelect, setAutoRemoveOnSelect] = useState(true);
 
   const [metrics, setMetrics] = useState<InkMetrics | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
@@ -90,6 +101,9 @@ export function App() {
   const undoStackRef = useRef<Uint8ClampedArray[]>([]);
   const redoStackRef = useRef<Uint8ClampedArray[]>([]);
   const strokeBeforeRef = useRef<Uint8ClampedArray | null>(null);
+  const loadSeqRef = useRef(0);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const syncHistoryMeta = () => {
     setHistoryMeta({
@@ -129,7 +143,55 @@ export function App() {
     }
   }, [hasImage, options, renderComposite]);
 
+  const triggerAiCutout = async (
+    origCanvas: HTMLCanvasElement,
+    baseMask: Uint8ClampedArray,
+    seqId: number
+  ) => {
+    setAiLoading(true);
+    setAiProgress(5);
+    setAiError(null);
+    try {
+      const nextMask = await runAiBackgroundRemoval(origCanvas, (ev) => {
+        if (loadSeqRef.current === seqId) {
+          setAiProgress(ev.progress);
+        }
+      });
+      if (loadSeqRef.current !== seqId) return;
+      pushMaskHistory(baseMask);
+      maskRef.current = nextMask;
+      renderComposite(optionsRef.current);
+    } catch (err) {
+      if (loadSeqRef.current !== seqId) return;
+      console.warn('AI background removal unavailable, attempting smart edge fallback:', err);
+      const origData = origImageDataRef.current;
+      if (origData) {
+        const nextMask = cloneMask(baseMask);
+        const cleared = autoRemoveCornerBackdrop(
+          origData,
+          nextMask,
+          origCanvas.width,
+          origCanvas.height,
+          15
+        );
+        if (cleared > 0) {
+          pushMaskHistory(baseMask);
+          maskRef.current = nextMask;
+          renderComposite(optionsRef.current);
+          return;
+        }
+      }
+      setAiError(t.aiErrorFallback);
+    } finally {
+      if (loadSeqRef.current === seqId) {
+        setAiLoading(false);
+      }
+    }
+  };
+
   const loadSourceCanvas = (source: HTMLCanvasElement, nameBase: string) => {
+    const seqId = ++loadSeqRef.current;
+
     let targetW = source.width;
     let targetH = source.height;
     const maxEdge = Math.max(targetW, targetH);
@@ -151,11 +213,13 @@ export function App() {
     modCanvas.width = targetW;
     modCanvas.height = targetH;
 
+    const initialMask = createFullMask(targetW, targetH);
+
     origCanvasRef.current = origCanvas;
     modCanvasRef.current = modCanvas;
     origImageDataRef.current = oCtx.getImageData(0, 0, targetW, targetH);
     origSampleRef.current = sampleCanvasImageData(origCanvas);
-    maskRef.current = createFullMask(targetW, targetH);
+    maskRef.current = initialMask;
 
     undoStackRef.current = [];
     redoStackRef.current = [];
@@ -165,6 +229,10 @@ export function App() {
     setDims({ width: targetW, height: targetH });
     setHasImage(true);
     setSplitCompare(false);
+
+    if (autoRemoveOnSelect) {
+      void triggerAiCutout(origCanvas, initialMask, seqId);
+    }
   };
 
   const handleFile = (file: File) => {
@@ -197,23 +265,7 @@ export function App() {
     const origCanvas = origCanvasRef.current;
     const curMask = maskRef.current;
     if (!origCanvas || !curMask || aiLoading) return;
-
-    setAiLoading(true);
-    setAiProgress(5);
-    setAiError(null);
-    try {
-      const nextMask = await runAiBackgroundRemoval(origCanvas, (ev) => {
-        setAiProgress(ev.progress);
-      });
-      pushMaskHistory(curMask);
-      maskRef.current = nextMask;
-      renderComposite(options);
-    } catch (err) {
-      console.error('AI background removal failed:', err);
-      setAiError(t.aiErrorFallback);
-    } finally {
-      setAiLoading(false);
-    }
+    await triggerAiCutout(origCanvas, curMask, loadSeqRef.current);
   };
 
   const handleUndo = () => {
@@ -461,24 +513,42 @@ export function App() {
                     </button>
                   ))}
                 </div>
+                <label className="checkbox-row" style={{ marginTop: '6px' }}>
+                  <input
+                    type="checkbox"
+                    checked={autoRemoveOnSelect}
+                    onChange={(e) => setAutoRemoveOnSelect(e.target.checked)}
+                  />
+                  <span>{t.autoRemoveOnSelectLabel}</span>
+                </label>
               </div>
             </div>
           ) : (
-            <EditorCanvas
-              width={dims.width}
-              height={dims.height}
-              origCanvas={origCanvasRef.current}
-              modCanvas={modCanvasRef.current}
-              renderVersion={renderVersion}
-              toolMode={toolMode}
-              brushSize={brushSize}
-              splitCompare={splitCompare}
-              t={t}
-              onWandClick={handleWandClick}
-              onBrushStart={handleBrushStart}
-              onBrushStroke={handleBrushStroke}
-              onBrushEnd={handleBrushEnd}
-            />
+            <>
+              <EditorCanvas
+                width={dims.width}
+                height={dims.height}
+                origCanvas={origCanvasRef.current}
+                modCanvas={modCanvasRef.current}
+                renderVersion={renderVersion}
+                toolMode={toolMode}
+                brushSize={brushSize}
+                splitCompare={splitCompare}
+                t={t}
+                onWandClick={handleWandClick}
+                onBrushStart={handleBrushStart}
+                onBrushStroke={handleBrushStroke}
+                onBrushEnd={handleBrushEnd}
+              />
+              {aiLoading && (
+                <div className="ai-floating-banner" role="status">
+                  <Loader2 size={16} className="spin" />
+                  <span>
+                    {t.aiRunningOverlay} ({aiProgress}%)
+                  </span>
+                </div>
+              )}
+            </>
           )}
         </section>
 
@@ -492,10 +562,115 @@ export function App() {
 
           {hasImage && <InkMeter metrics={metrics} t={t} />}
 
+          <div className="panel-card id-stamp-card">
+            <div className="panel-header-row">
+              <span className="panel-title">
+                <Hash size={16} />
+                {t.idSectionTitle}
+              </span>
+              {options.idStamp.value && (
+                <span
+                  className={`id-status-pill ${isCompleteIdNumber(options.idStamp.value) ? 'id-valid' : 'id-partial'}`}
+                >
+                  {options.idStamp.value}
+                </span>
+              )}
+            </div>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={options.idStamp.enabled}
+                onChange={(e) =>
+                  setOptions((o) => ({
+                    ...o,
+                    idStamp: { ...o.idStamp, enabled: e.target.checked },
+                  }))
+                }
+              />
+              <span>{t.idToggleLabel}</span>
+            </label>
+
+            {options.idStamp.enabled && (
+              <>
+                <div className="control-group">
+                  <label htmlFor="id-number-input">{t.idInputLabel}</label>
+                  <input
+                    id="id-number-input"
+                    data-testid="id-number-input"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={11}
+                    placeholder="014-056-112"
+                    className="id-text-input"
+                    value={options.idStamp.value}
+                    onChange={(e) => {
+                      const formatted = formatIdNumber(e.target.value);
+                      setOptions((o) => ({
+                        ...o,
+                        idStamp: { ...o.idStamp, value: formatted },
+                      }));
+                    }}
+                  />
+                  <p className="helper-note">{t.idFormatHint}</p>
+                </div>
+
+                <div className="slider-group">
+                  <div className="slider-label-row">
+                    <span>{t.idFontSizeLabel}</span>
+                    <span>{options.idStamp.fontSizePercent.toFixed(1)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2.5}
+                    max={7.0}
+                    step={0.3}
+                    value={options.idStamp.fontSizePercent}
+                    onChange={(e) =>
+                      setOptions((o) => ({
+                        ...o,
+                        idStamp: {
+                          ...o.idStamp,
+                          fontSizePercent: Number(e.target.value),
+                        },
+                      }))
+                    }
+                  />
+                </div>
+
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={options.idStamp.showBackdropStrip}
+                    onChange={(e) =>
+                      setOptions((o) => ({
+                        ...o,
+                        idStamp: {
+                          ...o.idStamp,
+                          showBackdropStrip: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  <span>{t.idStripLabel}</span>
+                </label>
+              </>
+            )}
+          </div>
+
           <div className={`panel-card ${!hasImage ? 'panel-disabled' : ''}`}>
             <div className="panel-header-row">
               <span className="panel-title">{t.cutoutSectionTitle}</span>
             </div>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={autoRemoveOnSelect}
+                onChange={(e) => setAutoRemoveOnSelect(e.target.checked)}
+              />
+              <span>{t.autoRemoveOnSelectLabel}</span>
+            </label>
 
             <button
               type="button"

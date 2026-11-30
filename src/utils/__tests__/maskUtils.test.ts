@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autoRemoveCornerBackdrop,
   createFullMask,
   featherMask,
   magicWandFloodFill,
@@ -60,5 +61,27 @@ describe('maskUtils', () => {
     const feathered = featherMask(mask, 10, 10, 1);
     expect(feathered[5 * 10 + 4]).toBeGreaterThan(0);
     expect(feathered[5 * 10 + 4]).toBeLessThan(255);
+  });
+
+  it('autoRemoveCornerBackdrop clears uniform outer backdrop while keeping center subject', () => {
+    const w = 24;
+    const h = 24;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const isCenter = x >= 8 && x <= 15 && y >= 8 && y <= 15;
+        data[idx] = isCenter ? 220 : 18;
+        data[idx + 1] = isCenter ? 180 : 20;
+        data[idx + 2] = isCenter ? 150 : 25;
+        data[idx + 3] = 255;
+      }
+    }
+    const img = { data, width: w, height: h, colorSpace: 'srgb' } as ImageData;
+    const mask = createFullMask(w, h);
+    const cleared = autoRemoveCornerBackdrop(img, mask, w, h, 15);
+    expect(cleared).toBe(24 * 24 - 8 * 8);
+    expect(mask[0]).toBe(0);
+    expect(mask[12 * w + 12]).toBe(255);
   });
 });

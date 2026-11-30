@@ -15,12 +15,21 @@ export interface BackgroundPreset {
   recommended?: boolean;
 }
 
+export interface IdStampOptions {
+  enabled: boolean;
+  value: string;
+  fontSizePercent: number;
+  textColor: string;
+  showBackdropStrip: boolean;
+}
+
 export interface InkSaverOptions {
   backgroundColor: string;
   featherRadius: number;
   blackLift: number;
   gamma: number;
   ecoGrayscale: boolean;
+  idStamp: IdStampOptions;
 }
 
 export interface InkMetrics {

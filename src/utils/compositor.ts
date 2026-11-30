@@ -53,7 +53,62 @@ export function compositeImage(
   }
 
   ctx.putImageData(outData, 0, 0);
-  return outData;
+
+  const { idStamp } = options;
+  const trimmedId = idStamp.value.trim();
+  if (idStamp.enabled && trimmedId.length > 0) {
+    drawBottomIdStamp(ctx, width, height, trimmedId, idStamp);
+  }
+
+  return ctx.getImageData(0, 0, width, height);
+}
+
+function drawBottomIdStamp(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  text: string,
+  idStamp: InkSaverOptions['idStamp']
+): void {
+  const minDim = Math.min(width, height);
+  const fontSize = Math.max(12, Math.round(minDim * (idStamp.fontSizePercent / 100)));
+  const bottomPad = Math.max(8, Math.round(height * 0.025));
+
+  ctx.save();
+  ctx.font = `700 ${fontSize}px 'Inter', 'Hind Siliguri', ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+
+  const centerX = width / 2;
+  const baselineY = height - bottomPad;
+
+  if (idStamp.showBackdropStrip) {
+    const metrics = ctx.measureText(text);
+    const padX = Math.round(fontSize * 0.65);
+    const padY = Math.round(fontSize * 0.28);
+    const boxW = metrics.width + padX * 2;
+    const boxH = fontSize + padY * 2;
+    const boxX = centerX - boxW / 2;
+    const boxY = baselineY - fontSize - padY * 0.7;
+    const radius = Math.min(12, Math.round(fontSize * 0.35));
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(boxX, boxY, boxW, boxH, radius);
+    } else {
+      ctx.rect(boxX, boxY, boxW, boxH);
+    }
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = Math.max(1, fontSize * 0.05);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = idStamp.textColor;
+  ctx.fillText(text, centerX, baselineY);
+  ctx.restore();
 }
 
 export function sampleCanvasImageData(
